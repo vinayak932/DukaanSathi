@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DukaanSathi - {{ po.order_number }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --navy:#101b2d; --mint:#70e0b5; --mint-dark:#36bd91; --bg:#f4f7f8; --text:#172337; --muted:#8390a2; --border:#e8edf0; --shadow:0 8px 30px rgba(20,35,55,.055); }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'DM Sans', sans-serif; background:var(--bg); color:var(--text); }
+        .app { display:flex; min-height:100vh; }
+        .sidebar { width:245px; background:var(--navy); color:#fff; padding:28px 18px; display:flex; flex-direction:column; flex-shrink:0; }
+        .brand { display:flex; align-items:center; gap:11px; padding:0 10px; margin-bottom:44px; }
+        .brand-icon { width:39px; height:39px; border-radius:13px; background:var(--mint); color:var(--navy); display:grid; place-items:center; font-size:21px; font-weight:700; }
+        .brand-name { font-family:'Space Grotesk', sans-serif; font-size:19px; font-weight:700; }
+        .brand-name span { color:var(--mint); }
+        .nav-label { padding:0 12px; margin-bottom:13px; color:#718198; font-size:10px; font-weight:700; letter-spacing:1.5px; }
+        .nav-links { display:flex; flex-direction:column; gap:7px; }
+        .nav-links a { display:flex; align-items:center; gap:12px; padding:12px 13px; border-radius:12px; color:#9eb0c7; text-decoration:none; font-size:13px; font-weight:500; }
+        .nav-links a:hover, .nav-links a.active { background:#1a2940; color:#fff; }
+        .nav-links a.active .nav-icon { color:var(--mint); }
+        .sidebar-bottom { margin-top:auto; padding-top:20px; }
+        .logout { display:block; text-align:center; padding:11px; border-radius:11px; background:#19273e; color:#d2dce8; text-decoration:none; font-size:12px; font-weight:600; }
+        .main { flex:1; padding:34px 36px; min-width:0; }
+        .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:22px; gap:12px; flex-wrap:wrap; }
+        .breadcrumb { font-size:11px; color:var(--muted); margin-bottom:6px; }
+        .breadcrumb span { color:var(--mint-dark); font-weight:700; }
+        h1 { font-family:'Space Grotesk', sans-serif; font-size:24px; }
+        .subtitle { color:var(--muted); font-size:13px; margin-top:4px; }
+        .flash { background:#e7f9f1; border:1px solid #bbead6; color:#157957; padding:12px 15px; border-radius:10px; margin-bottom:18px; font-size:12px; font-weight:600; }
+        .notice { background:#fff8ea; border:1px solid #f0dcaf; color:#8b5d10; padding:11px 14px; border-radius:9px; font-size:12px; margin-top:12px; }
+        .panel { background:#fff; border:1px solid var(--border); border-radius:16px; box-shadow:var(--shadow); padding:24px; margin-bottom:20px; }
+        .panel h2 { font-family:'Space Grotesk', sans-serif; font-size:17px; margin-bottom:6px; }
+        .panel-sub { color:var(--muted); font-size:12px; margin-bottom:14px; }
+        .table-wrap { overflow-x:auto; }
+        table { width:100%; border-collapse:collapse; min-width:620px; }
+        th { background:#f7f9fa; color:#8b97a6; text-transform:uppercase; letter-spacing:.8px; font-size:10px; font-weight:700; padding:11px; text-align:left; }
+        td { padding:12px 11px; border-bottom:1px solid #edf0f2; font-size:12px; }
+        input[type="number"], input[type="text"], select { padding:8px 10px; border:1px solid #dfe5e9; border-radius:8px; font-family:inherit; font-size:12px; }
+        .primary-btn { background:var(--navy); color:#fff; border:none; padding:10px 16px; border-radius:9px; font-family:inherit; font-size:12px; font-weight:700; cursor:pointer; text-decoration:none; display:inline-block; }
+        .secondary-btn { background:#e4f8ef; color:#16835f; border:none; padding:9px 14px; border-radius:8px; font-family:inherit; font-size:12px; font-weight:700; cursor:pointer; text-decoration:none; display:inline-block; }
+        .danger-btn { background:#fdeeee; color:#cf4954; border:none; padding:9px 14px; border-radius:8px; font-family:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+        .actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:14px; }
+        pre.po-preview { background:#f7f9fa; border:1px solid var(--border); border-radius:10px; padding:14px; font-size:12px; white-space:pre-wrap; font-family:inherit; line-height:1.6; }
+        @media (max-width:980px) { .main { padding:22px 16px; } }
+    </style>
+</head>
+<body>
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">D</div>
+            <div class="brand-name">Dukaan<span>Sathi</span></div>
+        </div>
+        <div class="nav-label">WORKSPACE</div>
+        <nav class="nav-links">
+            <a href="{{ url_for('dashboard') }}"><span class="nav-icon">⌂</span><span>Dashboard</span></a>
+            <a href="{{ url_for('shop_data.inventory') }}"><span class="nav-icon">▦</span><span>Inventory</span></a>
+            <a href="{{ url_for('purchases.purchase_orders') }}" class="active"><span class="nav-icon">◫</span><span>Purchases</span></a>
+            <a href="{{ url_for('purchases.supplier_list') }}"><span class="nav-icon">◈</span><span>Suppliers</span></a>
+            <a href="{{ url_for('shop_data.sales') }}"><span class="nav-icon">↗</span><span>Sales</span></a>
+            <a href="{{ url_for('shop_data.customers') }}"><span class="nav-icon">♙</span><span>Customers</span></a>
+            <a href="{{ url_for('employees.employee_list') }}"><span class="nav-icon">♧</span><span>Employees</span></a>
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="{{ url_for('auth.logout') }}" class="logout">Sign out</a>
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <div class="breadcrumb">Workspace / Purchases / <span>{{ po.order_number }}</span></div>
+                <h1>{{ po.order_number }} &middot; {{ po.status }}</h1>
+                <p class="subtitle">
+                    Supplier: {{ po.supplier.supplier_name if po.supplier else 'Unassigned' }}
+                    &middot; Backend Total: ₹{{ "%.2f"|format(po.total_amount|float) }}
+                </p>
+            </div>
+            <a href="{{ url_for('purchases.purchase_orders') }}" class="secondary-btn">Back to Purchases</a>
+        </header>
+
+        {% with messages = get_flashed_messages() %}
+            {% for message in messages %}
+                <div class="flash">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <!-- DRAFT EDIT OR READ-ONLY ITEMS -->
+        <section class="panel">
+            <h2>Order Items</h2>
+            {% if po.status == 'Draft' and can_manage %}
+            <p class="panel-sub">Edit quantities, unit prices, or add products while this order is in Draft status.</p>
+            <form method="POST" action="{{ url_for('purchases.update_order', po_id=po.id) }}">
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th>Ordered Qty</th>
+                                <th>Unit Purchase Price (₹)</th>
+                                <th>Line Total</th>
+                                <th>Remove</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in po.items %}
+                            <tr>
+                                <td>
+                                    <input type="hidden" name="item_id" value="{{ item.id }}">
+                                    <strong>{{ item.product.name }}</strong> ({{ item.product.unit }})
+                                </td>
+                                <td><input name="qty_{{ item.id }}" type="number" step="0.001" min="0.001" value="{{ item.ordered_quantity }}" style="width:95px;" required></td>
+                                <td><input name="price_{{ item.id }}" type="number" step="0.01" min="0" value="{{ item.purchase_price }}" style="width:95px;" required></td>
+                                <td>₹{{ "%.2f"|format(item.total_amount|float) }}</td>
+                                <td><input type="checkbox" name="remove_{{ item.id }}" value="1"></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="actions">
+                    <select name="supplier_id">
+                        <option value="">Select supplier</option>
+                        {% for s in suppliers %}
+                        <option value="{{ s.id }}" {% if po.supplier_id == s.id %}selected{% endif %}>{{ s.supplier_name }}</option>
+                        {% endfor %}
+                    </select>
+                    <select name="add_product_id">
+                        <option value="">+ Add another product (optional)</option>
+                        {% for p in products %}
+                        <option value="{{ p.id }}">{{ p.name }} ({{ p.unit }})</option>
+                        {% endfor %}
+                    </select>
+                    <input name="add_quantity" type="number" step="0.001" min="0.001" placeholder="Add qty" style="width:95px;">
+                    <input name="add_price" type="number" step="0.01" min="0" placeholder="Price ₹" style="width:90px;">
+                    <input name="notes" type="text" value="{{ po.notes or '' }}" placeholder="Notes" style="min-width:160px;">
+                    <button type="submit" class="secondary-btn">Save Draft Changes</button>
+                </div>
+            </form>
+
+            <div class="actions">
+                <form method="POST" action="{{ url_for('purchases.send_order', po_id=po.id) }}" style="display:inline-flex; gap:8px; align-items:center;">
+                    {% if not po.supplier_id %}
+                    <select name="supplier_id" required>
+                        <option value="">Select supplier to send</option>
+                        {% for s in suppliers %}
+                        <option value="{{ s.id }}">{{ s.supplier_name }}</option>
+                        {% endfor %}
+                    </select>
+                    {% endif %}
+                    <button type="submit" class="primary-btn">Mark as Ordered</button>
+                </form>
+                <form method="POST" action="{{ url_for('purchases.cancel_order', po_id=po.id) }}" style="display:inline;">
+                    <button type="submit" class="danger-btn">Cancel Order</button>
+                </form>
+            </div>
+            {% else %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Ordered</th>
+                            <th>Received</th>
+                            <th>Remaining</th>
+                            <th>Unit Price (₹)</th>
+                            <th>Line Total (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in po.items %}
+                        <tr>
+                            <td><strong>{{ item.product.name }}</strong> ({{ item.product.unit }})</td>
+                            <td>{{ item.ordered_quantity }}</td>
+                            <td>{{ item.received_quantity }}</td>
+                            <td>{{ item.ordered_quantity - item.received_quantity }}</td>
+                            <td>₹{{ "%.2f"|format(item.purchase_price|float) }}</td>
+                            <td>₹{{ "%.2f"|format(item.total_amount|float) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if po.status == 'Ordered' and can_manage %}
+            <div class="actions">
+                <form method="POST" action="{{ url_for('purchases.cancel_order', po_id=po.id) }}">
+                    <button type="submit" class="danger-btn">Cancel Order</button>
+                </form>
+            </div>
+            {% endif %}
+            {% endif %}
+        </section>
+
+        <!-- RECEIVE GOODS -->
+        {% if po.status in ('Ordered', 'Partially Received') and can_manage %}
+        <section class="panel">
+            <h2>Confirm &amp; Receive Goods</h2>
+            <p class="panel-sub">Enter actual quantities delivered. Supports partial deliveries; stock updates only upon confirmation.</p>
+            <form method="POST" action="{{ url_for('purchases.receive_order', po_id=po.id) }}">
+                <input type="hidden" name="idempotency_key" value="{{ receipt_token }}">
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th>Remaining Qty</th>
+                                <th>Receive Qty Now</th>
+                                <th>Verified Unit Cost (₹)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in po.items %}
+                            {% set rem = item.ordered_quantity - item.received_quantity %}
+                            {% if rem > 0 %}
+                            <tr>
+                                <td>
+                                    <input type="hidden" name="item_id" value="{{ item.id }}">
+                                    <strong>{{ item.product.name }}</strong> ({{ item.product.unit }})
+                                </td>
+                                <td>{{ rem }} {{ item.product.unit }}</td>
+                                <td><input name="recv_qty_{{ item.id }}" type="number" step="0.001" min="0" max="{{ rem }}" value="{{ rem }}" style="width:105px;"></td>
+                                <td><input name="recv_price_{{ item.id }}" type="number" step="0.01" min="0.01" value="{{ item.purchase_price if item.purchase_price > 0 else '' }}" placeholder="Verified cost ₹" style="width:120px;"></td>
+                            </tr>
+                            {% endif %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="actions">
+                    <input name="receipt_notes" type="text" placeholder="Delivery / bill note (optional)" style="min-width:220px;">
+                    <button type="submit" class="primary-btn">Confirm Goods Receipt &amp; Update Stock</button>
+                </div>
+            </form>
+        </section>
+        {% endif %}
+
+        <!-- SUPPLIER COMMUNICATION -->
+        <section class="panel">
+            <h2>Share with Supplier</h2>
+            <p class="panel-sub">Download a clean purchase order sheet or prepare a WhatsApp message when a valid phone is saved.</p>
+            <pre class="po-preview">{{ dispatch.message_text }}</pre>
+            <div class="actions">
+                <a href="{{ url_for('purchases.download_order', po_id=po.id) }}" class="primary-btn">Download PO (.txt)</a>
+                {% if dispatch.whatsapp_valid %}
+                <a href="{{ dispatch.whatsapp_url }}" target="_blank" rel="noopener noreferrer" class="secondary-btn">Open WhatsApp Message</a>
+                {% else %}
+                <span style="color:var(--muted);font-size:12px;">Add a valid 10-digit phone number to this supplier to enable WhatsApp link.</span>
+                {% endif %}
+            </div>
+            <div class="notice">{{ dispatch.disclaimer }}</div>
+        </section>
+
+        <!-- RECEIPT AUDIT LOG -->
+        {% if po.receipts %}
+        <section class="panel">
+            <h2>Receiving Audit Log</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Receipt #</th>
+                            <th>Recorded At (UTC)</th>
+                            <th>Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rec in po.receipts %}
+                        <tr>
+                            <td>#{{ rec.id }}</td>
+                            <td>{{ rec.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                            <td>{{ rec.notes or '—' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        {% endif %}
+    </main>
+</div>
+</body>
+</html>

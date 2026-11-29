@@ -1,8 +1,12 @@
+import copy
 from datetime import datetime, timedelta
+from sqlalchemy.orm.attributes import flag_modified
+
 from database.db import db
 from database.models import ConversationState
 
 CONVERSATION_TIMEOUT_MINUTES = 15
+
 
 def get_active_conversation(user_id, shop_id):
     """
@@ -31,7 +35,7 @@ def get_active_conversation(user_id, shop_id):
         db.session.commit()
         return None
 
-    return conversation.state_data
+    return copy.deepcopy(conversation.state_data)
 
 
 def save_conversation(user_id, shop_id, state_data):
@@ -43,6 +47,7 @@ def save_conversation(user_id, shop_id, state_data):
         raise ValueError("Conversation state must be a dictionary.")
 
     now = datetime.utcnow()
+    stored_copy = copy.deepcopy(state_data)
 
     conversation = (
         ConversationState.query
@@ -59,7 +64,7 @@ def save_conversation(user_id, shop_id, state_data):
         conversation = ConversationState(
             user_id=user_id,
             shop_id=shop_id,
-            state_data=state_data,
+            state_data=stored_copy,
             state="active",
             created_at=now,
             updated_at=now,
@@ -71,7 +76,8 @@ def save_conversation(user_id, shop_id, state_data):
         db.session.add(conversation)
 
     else:
-        conversation.state_data = state_data
+        conversation.state_data = stored_copy
+        flag_modified(conversation, "state_data")
         conversation.updated_at = now
         conversation.expires_at = now + timedelta(
             minutes=CONVERSATION_TIMEOUT_MINUTES

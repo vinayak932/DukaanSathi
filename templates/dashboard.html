@@ -457,6 +457,36 @@
             cursor: pointer;
         }
 
+        .chotu-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 9px;
+            margin-top: 14px;
+        }
+
+        .voice-pill {
+            background: rgba(255, 255, 255, .08);
+            color: #d7e5ee;
+            border: 1px solid rgba(255, 255, 255, .18);
+            border-radius: 8px;
+            padding: 7px 12px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: .2s;
+        }
+
+        .voice-pill:hover {
+            border-color: var(--mint);
+            color: white;
+        }
+
+        .voice-pill.active {
+            background: rgba(97, 223, 173, .18);
+            border-color: var(--mint);
+            color: var(--mint);
+        }
+
         /* LOWER PANELS */
 
         .content-grid {
@@ -835,6 +865,16 @@
                 Inventory
             </a>
 
+            <a href="{{ url_for('purchases.purchase_orders') }}">
+                <span class="nav-icon">◫</span>
+                Purchases
+            </a>
+
+            <a href="{{ url_for('purchases.supplier_list') }}">
+                <span class="nav-icon">◈</span>
+                Suppliers
+            </a>
+
             <a href="{{ url_for('shop_data.sales') }}">
                 <span class="nav-icon">₹</span>
                 Sales
@@ -991,14 +1031,25 @@
                 </p>
 
                 <p class="chotu-hint">
-                    Tap the microphone, speak naturally, and let Chotu handle it.
+                    Say "Chotu" followed by your command. Recording stops automatically when you finish speaking.
                 </p>
+
+                <div class="chotu-controls">
+                    <button id="wakeToggleButton" class="voice-pill active" type="button">
+                        Wake Word "Chotu": Mandatory
+                    </button>
+                    <button id="voiceLockButton" class="voice-pill" type="button">
+                        Voice Lock: Checking...
+                    </button>
+                </div>
 
                 <div id="responseBox" class="response-box">
 
                     <strong>✦ Chotu's response</strong>
 
                     <p id="responseText"></p>
+
+                    <div id="responseDetails" style="margin-top:8px;font-size:12px;color:#4f6272;display:none;"></div>
 
                     <audio id="replyAudio" preload="auto" style="display:none;"></audio>
 
@@ -1150,6 +1201,133 @@
         </section>
 
 
+        <!-- BUSINESS INSIGHTS & ANALYTICS -->
+
+        {% if analytics %}
+        <div class="section-heading" style="margin-top:26px;">
+            <h2>Business insights</h2>
+            <span>Based on recorded shop data</span>
+        </div>
+
+        <section class="content-grid">
+
+            <!-- PROACTIVE INSIGHTS & ANOMALIES -->
+            <div class="panel">
+
+                <div class="panel-header">
+                    <h3>Proactive insights &amp; patterns</h3>
+                    <span>Last 30 days</span>
+                </div>
+
+                <div class="stock-list">
+                    {% for insight in analytics.proactive_insights %}
+                    <div class="stock-item">
+                        <div>
+                            <div class="stock-name">{{ insight.message }}</div>
+                            <div class="stock-caption">{{ insight.category|capitalize }} pattern</div>
+                        </div>
+                        <div class="stock-quantity {% if insight.severity == 'warning' %}out{% endif %}" style="{% if insight.severity == 'positive' %}background:#e6f9f0;color:#289c70;{% endif %}">
+                            {{ insight.category|upper }}
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="stock-ok" style="color:var(--muted);">
+                        Not enough historical data yet for automated trend insights.
+                    </div>
+                    {% endfor %}
+
+                    {% for anom in analytics.anomalies[:2] %}
+                    <div class="stock-item">
+                        <div>
+                            <div class="stock-name">{{ anom.what_changed }}</div>
+                            <div class="stock-caption">Baseline: {{ anom.baseline }} · Diff: {{ anom.measured_difference }}</div>
+                        </div>
+                        <div class="stock-quantity out">CHECK</div>
+                    </div>
+                    {% endfor %}
+                </div>
+
+            </div>
+
+
+            <!-- PERFORMANCE & PROFIT SNAPSHOT -->
+            <div class="panel">
+
+                <div class="panel-header">
+                    <h3>Performance &amp; margins</h3>
+                    <span>7d &amp; 30d summary</span>
+                </div>
+
+                <div class="stock-list">
+
+                    <div class="stock-item">
+                        <div>
+                            <div class="stock-name">7-Day Sales</div>
+                            <div class="stock-caption">
+                                {% if analytics.sales_weekly.sufficient_comparison and analytics.sales_weekly.growth_pct is not none %}
+                                    {{ "%+.1f"|format(analytics.sales_weekly.growth_pct) }}% vs previous 7 days
+                                {% else %}
+                                    {{ analytics.sales_weekly.current_transactions }} transaction(s)
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="stock-quantity" style="background:#edf8f3;color:#289c70;">
+                            ₹{{ "%.2f"|format(analytics.sales_weekly.current_revenue) }}
+                        </div>
+                    </div>
+
+                    <div class="stock-item">
+                        <div>
+                            <div class="stock-name">Top Product (30d)</div>
+                            <div class="stock-caption">
+                                {% if analytics.product_performance.best_by_revenue %}
+                                    {{ analytics.product_performance.best_by_revenue[0].name }} ({{ analytics.product_performance.best_by_revenue[0].quantity_sold }} {{ analytics.product_performance.best_by_revenue[0].unit }})
+                                {% else %}
+                                    No sales recorded in last 30 days
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="stock-quantity" style="background:#eaf2ff;color:#3565b0;">
+                            {% if analytics.product_performance.best_by_revenue %}
+                                ₹{{ "%.2f"|format(analytics.product_performance.best_by_revenue[0].revenue) }}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="stock-item">
+                        <div>
+                            <div class="stock-name">Profit (30d)</div>
+                            <div class="stock-caption">
+                                {% if analytics.profit_analysis.net_profit is not none %}
+                                    Gross ₹{{ "%.2f"|format(analytics.profit_analysis.gross_profit) }} · Expenses ₹{{ "%.2f"|format(analytics.profit_analysis.total_expenses) }}
+                                {% elif analytics.profit_analysis.gross_profit is not none %}
+                                    Revenue ₹{{ "%.2f"|format(analytics.profit_analysis.gross_revenue) }} · Expenses not recorded
+                                {% else %}
+                                    Requires purchase costs on all sold items
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="stock-quantity" style="background:#f2edff;color:#6246aa;">
+                            {% if analytics.profit_analysis.net_profit is not none %}
+                                Net ₹{{ "%.2f"|format(analytics.profit_analysis.net_profit) }}
+                            {% elif analytics.profit_analysis.gross_profit is not none %}
+                                Gross ₹{{ "%.2f"|format(analytics.profit_analysis.gross_profit) }}
+                            {% else %}
+                                N/A
+                            {% endif %}
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+        {% endif %}
+
+
         <!-- QUICK ACTIONS -->
 
         <div class="section-heading" style="margin-top:28px;">
@@ -1216,123 +1394,591 @@
 
     const responseBox = document.getElementById("responseBox");
     const responseText = document.getElementById("responseText");
+    const responseDetails = document.getElementById("responseDetails");
 
     const replyAudio = document.getElementById("replyAudio");
     const playReplyButton = document.getElementById("playReplyButton");
+    const wakeToggleButton = document.getElementById("wakeToggleButton");
+    const voiceLockButton = document.getElementById("voiceLockButton");
 
-    let mediaRecorder = null;
-    let audioChunks = [];
+    let audioContext = null;
     let microphoneStream = null;
-    let isRecording = false;
+    let pcmProcessor = null;
+    let sourceNode = null;
+    let inputSampleRate = 16000;
+
+    // Modes: "idle" | "wake_idle" | "recording" | "processing" | "enrolling"
+    let recorderMode = "idle";
+    const wakeEnabled = true; // Mandatory "Chotu" wakeup call
+    let wakeSupported = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    let voiceEnrolled = false;
+    let enrollStep = 0; // 0 = not enrolling, 1 = sample 1/2, 2 = sample 2/2
+    let wakeRecognizer = null;
+
+    let ringBuffer = [];
+    let ringSamplesCount = 0;
+    let activeChunks = [];
+    let recordingStart = 0;
+    let noiseSamples = [];
+    let noiseFloor = 0.012;
+    let peakSpeechRms = 0;
+    let hasSpoken = false;
+    let speechFrames = 0;
+    let silenceStart = null;
+    let wakeGraceUntil = 0;
+
+    replyAudio.addEventListener("ended", () => {
+        if (wakeEnabled) {
+            resumeWakeListening();
+        } else {
+            voiceStatus.textContent = "Ready";
+            micCaption.textContent = "TAP TO SPEAK";
+        }
+    });
+
+    replyAudio.addEventListener("error", () => {
+        if (wakeEnabled) {
+            resumeWakeListening();
+        } else {
+            voiceStatus.textContent = "Unable to play the audio response.";
+            micCaption.textContent = "TAP TO SPEAK";
+        }
+    });
+
+
+    // VOICE LOCK STATUS & ENROLLMENT
+
+    async function refreshVoiceLockStatus() {
+        try {
+            const resp = await fetch("/voice/profile/status", { credentials: "same-origin" });
+            const data = await resp.json();
+            voiceEnrolled = Boolean(data.enrolled);
+            updateVoiceLockUI();
+        } catch (_) {
+            voiceLockButton.textContent = "Voice Lock: Unavailable";
+        }
+    }
+
+    function updateVoiceLockUI() {
+        if (recorderMode === "enrolling") {
+            voiceLockButton.textContent = `Enrolling Sample ${enrollStep}/2...`;
+            voiceLockButton.classList.add("active");
+            return;
+        }
+        if (voiceEnrolled) {
+            voiceLockButton.textContent = "Voice Lock: Active (Reset)";
+            voiceLockButton.classList.add("active");
+        } else {
+            voiceLockButton.textContent = "Voice Lock: Off (Enroll)";
+            voiceLockButton.classList.remove("active");
+        }
+    }
+
+    refreshVoiceLockStatus();
+
+    // Auto-arm mandatory "Chotu" wake-word listener if microphone permission is already granted
+    (async function autoArmWakeWord() {
+        if (!wakeSupported) {
+            wakeToggleButton.textContent = 'Wake Word "Chotu": Unsupported Browser';
+            wakeToggleButton.classList.remove("active");
+            voiceStatus.textContent = "Use Chrome or Edge for mandatory 'Chotu' wake mode.";
+            return;
+        }
+        try {
+            if (navigator.permissions && navigator.permissions.query) {
+                const perm = await navigator.permissions.query({ name: "microphone" });
+                if (perm.state === "granted") {
+                    await ensureMicAudioGraph();
+                    resumeWakeListening();
+                    return;
+                }
+            }
+        } catch (_) {}
+        micCaption.textContent = "TAP TO ARM 'CHOTU'";
+        voiceStatus.textContent = "Tap microphone once to arm mandatory 'Chotu' wake mode.";
+    })();
+
+    voiceLockButton.addEventListener("click", async () => {
+        if (recorderMode === "recording" || recorderMode === "processing" || recorderMode === "enrolling") return;
+
+        if (voiceEnrolled) {
+            if (!confirm("Remove saved shopkeeper voice lock?")) return;
+            await fetch("/voice/profile/reset", { method: "POST", credentials: "same-origin" });
+            voiceEnrolled = false;
+            updateVoiceLockUI();
+            voiceStatus.textContent = "Voice Lock removed.";
+            if (wakeSupported) resumeWakeListening(true);
+            return;
+        }
+
+        // Start 2-sample guided voice enrollment
+        enrollStep = 1;
+        await startPcmCapture("enrolling");
+    });
+
+
+    // PCM -> 16kHz MONO 16-BIT WAV ENCODER (skips server ffmpeg!)
+
+    function downsampleTo16k(samples, srcRate) {
+        if (srcRate === 16000) return samples;
+        const ratio = srcRate / 16000;
+        const outLen = Math.max(1, Math.round(samples.length / ratio));
+        const result = new Float32Array(outLen);
+        for (let i = 0; i < outLen; i++) {
+            const pos = i * ratio;
+            const idx = Math.floor(pos);
+            const frac = pos - idx;
+            const s0 = samples[idx] || 0;
+            const s1 = samples[Math.min(idx + 1, samples.length - 1)] || 0;
+            result[i] = s0 + (s1 - s0) * frac;
+        }
+        return result;
+    }
+
+    function encodeWavBlob(chunks, srcRate) {
+        let totalLen = 0;
+        for (const c of chunks) totalLen += c.length;
+        const merged = new Float32Array(totalLen);
+        let offset = 0;
+        for (const c of chunks) {
+            merged.set(c, offset);
+            offset += c.length;
+        }
+
+        const pcm = downsampleTo16k(merged, srcRate);
+        const buffer = new ArrayBuffer(44 + pcm.length * 2);
+        const view = new DataView(buffer);
+
+        const writeStr = (pos, str) => {
+            for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i));
+        };
+
+        writeStr(0, "RIFF");
+        view.setUint32(4, 36 + pcm.length * 2, true);
+        writeStr(8, "WAVE");
+        writeStr(12, "fmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, 16000, true);
+        view.setUint32(28, 32000, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, "data");
+        view.setUint32(40, pcm.length * 2, true);
+
+        let byteOffset = 44;
+        for (let i = 0; i < pcm.length; i++) {
+            const s = Math.max(-1, Math.min(1, pcm[i]));
+            view.setInt16(byteOffset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+            byteOffset += 2;
+        }
+
+        return new Blob([buffer], { type: "audio/wav" });
+    }
+
+
+    // MICROPHONE + VAD + RING BUFFER CAPTURE
+
+    function playWakeChime() {
+        try {
+            if (!audioContext) return;
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(880, audioContext.currentTime);
+            gain.gain.setValueAtTime(0.05, audioContext.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.08);
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+            osc.start();
+            osc.stop(audioContext.currentTime + 0.09);
+        } catch (_) {}
+    }
+
+    function resetVadCounters(seedFromRing = false) {
+        recordingStart = Date.now();
+        noiseSamples = [];
+        noiseFloor = 0.012;
+        peakSpeechRms = 0;
+        hasSpoken = seedFromRing;
+        speechFrames = 0;
+        silenceStart = null;
+        wakeGraceUntil = seedFromRing ? Date.now() + 550 : 0;
+
+        if (seedFromRing && ringBuffer.length > 0) {
+            activeChunks = ringBuffer.slice();
+        } else {
+            activeChunks = [];
+        }
+    }
+
+    async function ensureMicAudioGraph() {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) {
+            throw new Error("Web Audio API is not supported in this browser.");
+        }
+        if (!audioContext) {
+            audioContext = new AudioCtx();
+        }
+        if (audioContext.state === "suspended") {
+            await audioContext.resume();
+        }
+        inputSampleRate = audioContext.sampleRate || 48000;
+
+        if (!microphoneStream) {
+            microphoneStream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: false
+                }
+            });
+        }
+
+        if (!pcmProcessor) {
+            sourceNode = audioContext.createMediaStreamSource(microphoneStream);
+            pcmProcessor = audioContext.createScriptProcessor(2048, 1, 1);
+
+            pcmProcessor.onaudioprocess = (event) => {
+                const input = event.inputBuffer.getChannelData(0);
+                const copy = new Float32Array(input.length);
+                copy.set(input);
+
+                // Maintain rolling ~2.0s ring buffer during wake_idle
+                if (recorderMode === "wake_idle") {
+                    ringBuffer.push(copy);
+                    ringSamplesCount += copy.length;
+                    const maxSamples = Math.round(inputSampleRate * 2.0);
+                    while (ringSamplesCount > maxSamples && ringBuffer.length > 1) {
+                        const dropped = ringBuffer.shift();
+                        ringSamplesCount -= dropped.length;
+                    }
+                    return;
+                }
+
+                if (recorderMode !== "recording" && recorderMode !== "enrolling") {
+                    return;
+                }
+
+                activeChunks.push(copy);
+
+                let sumSq = 0;
+                for (let i = 0; i < copy.length; i++) sumSq += copy[i] * copy[i];
+                const rms = Math.sqrt(sumSq / copy.length);
+                const now = Date.now();
+                const elapsed = now - recordingStart;
+
+                if (elapsed <= 280 && !hasSpoken) {
+                    noiseSamples.push(rms);
+                    const avg = noiseSamples.reduce((a, b) => a + b, 0) / noiseSamples.length;
+                    noiseFloor = Math.max(0.008, Math.min(0.045, avg));
+                    return;
+                }
+
+                const startThreshold = Math.max(0.015, noiseFloor * 2.2);
+                const stopThreshold = Math.max(noiseFloor * 1.55, peakSpeechRms * 0.24, 0.010);
+
+                if (rms > startThreshold) {
+                    speechFrames++;
+                    peakSpeechRms = Math.max(peakSpeechRms * 0.99, rms);
+                    silenceStart = null;
+                    if (!hasSpoken && speechFrames >= 2) {
+                        hasSpoken = true;
+                        voiceStatus.textContent = recorderMode === "enrolling"
+                            ? "Recording voiceprint... (auto-stops on silence)"
+                            : "Listening... (auto-stops when you finish)";
+                    }
+                } else {
+                    speechFrames = 0;
+                    if (hasSpoken && now >= wakeGraceUntil) {
+                        if (rms <= stopThreshold) {
+                            if (!silenceStart) {
+                                silenceStart = now;
+                            } else if (now - silenceStart >= 650) {
+                                finishActiveCapture(true);
+                                return;
+                            }
+                        } else {
+                            silenceStart = null;
+                        }
+                    } else if (!hasSpoken && elapsed >= 6500) {
+                        finishActiveCapture(false);
+                        return;
+                    }
+                }
+
+                if (elapsed >= 16000) {
+                    finishActiveCapture(hasSpoken);
+                }
+            };
+
+            sourceNode.connect(pcmProcessor);
+            pcmProcessor.connect(audioContext.destination);
+        }
+    }
+
+    function teardownMicAudioGraph() {
+        if (pcmProcessor) {
+            pcmProcessor.disconnect();
+            pcmProcessor.onaudioprocess = null;
+            pcmProcessor = null;
+        }
+        if (sourceNode) {
+            sourceNode.disconnect();
+            sourceNode = null;
+        }
+        if (microphoneStream) {
+            microphoneStream.getTracks().forEach(t => t.stop());
+            microphoneStream = null;
+        }
+    }
+
+    async function startPcmCapture(mode = "recording", seedFromRing = false) {
+        try {
+            if (!replyAudio.paused) replyAudio.pause();
+            stopWakeRecognizer();
+
+            await ensureMicAudioGraph();
+            recorderMode = mode;
+            resetVadCounters(seedFromRing);
+            if (seedFromRing) playWakeChime();
+
+            micButton.textContent = "⏹";
+            micButton.classList.add("recording");
+
+            if (mode === "enrolling") {
+                updateVoiceLockUI();
+                micCaption.textContent = `SAMPLE ${enrollStep} OF 2`;
+                voiceStatus.textContent = enrollStep === 1
+                    ? "Sample 1/2: Speak 'Namaste Chotu, aaj ki sale shuru karo'"
+                    : "Sample 2/2: Speak 'Ramesh ko do kilo chawal aur cheeni de do'";
+            } else {
+                micCaption.textContent = "SPEAK NOW (AUTO-STOP)";
+                voiceStatus.textContent = "Listening...";
+            }
+        } catch (error) {
+            recorderMode = "idle";
+            voiceStatus.textContent = "Microphone access failed: " + error.message;
+            micCaption.textContent = "TRY AGAIN";
+            updateVoiceLockUI();
+        }
+    }
+
+    async function finishActiveCapture(shouldUpload) {
+        const mode = recorderMode;
+        if (mode !== "recording" && mode !== "enrolling") return;
+
+        recorderMode = "processing";
+        const capturedChunks = activeChunks.slice();
+        activeChunks = [];
+
+        if (!wakeEnabled) {
+            teardownMicAudioGraph();
+        }
+
+        if (!shouldUpload || capturedChunks.length === 0) {
+            const wasEnrolling = mode === "enrolling";
+            if (wasEnrolling) enrollStep = 0;
+            recorderMode = wakeEnabled ? "wake_idle" : "idle";
+            micButton.textContent = "🎙";
+            micButton.classList.remove("recording");
+            updateVoiceLockUI();
+            if (wakeEnabled && wakeSupported) {
+                resumeWakeListening(true);
+                voiceStatus.textContent = "No speech detected. Say 'Chotu' to try again.";
+            } else {
+                micCaption.textContent = "TAP TO SPEAK";
+                voiceStatus.textContent = "No speech detected. Tap to try again.";
+            }
+            return;
+        }
+
+        const wavBlob = encodeWavBlob(capturedChunks, inputSampleRate);
+
+        if (mode === "enrolling") {
+            await sendEnrollmentAudio(wavBlob);
+        } else {
+            await sendAudio(wavBlob);
+        }
+    }
+
+
+    // WAKE WORD "CHOTU" (Web Speech API)
+
+    function stopWakeRecognizer() {
+        if (wakeRecognizer) {
+            try { wakeRecognizer.onend = null; wakeRecognizer.stop(); } catch (_) {}
+            wakeRecognizer = null;
+        }
+    }
+
+    function resumeWakeListening(preserveStatus = false) {
+        if (!wakeEnabled || recorderMode === "recording" || recorderMode === "processing" || recorderMode === "enrolling") {
+            return;
+        }
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) return;
+
+        recorderMode = "wake_idle";
+        ringBuffer = [];
+        ringSamplesCount = 0;
+        micButton.textContent = "🎙";
+        micButton.classList.remove("recording");
+        micCaption.textContent = "SAY 'CHOTU'";
+        if (!preserveStatus) {
+            voiceStatus.textContent = "Hands-free active. Say 'Chotu' to speak...";
+        }
+
+        stopWakeRecognizer();
+        wakeRecognizer = new SpeechRec();
+        wakeRecognizer.continuous = true;
+        wakeRecognizer.interimResults = true;
+        wakeRecognizer.maxAlternatives = 3;
+        wakeRecognizer.lang = "en-IN";
+
+        wakeRecognizer.onresult = (event) => {
+            if (recorderMode !== "wake_idle") return;
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                const res = event.results[i];
+                for (let alt = 0; alt < res.length; alt++) {
+                    const text = (res[alt] && res[alt].transcript) || "";
+                    if (/\b(chotu|chhotu|chhoti|choto|chhoto|chotuji|chhotuji)\b|छोटू|छोटु/i.test(text)) {
+                        startPcmCapture("recording", true);
+                        return;
+                    }
+                }
+            }
+        };
+
+        wakeRecognizer.onerror = () => {};
+        wakeRecognizer.onend = () => {
+            if (wakeEnabled && recorderMode === "wake_idle") {
+                setTimeout(() => resumeWakeListening(true), 250);
+            }
+        };
+
+        try {
+            wakeRecognizer.start();
+        } catch (_) {}
+    }
+
+    wakeToggleButton.addEventListener("click", async () => {
+        if (!wakeSupported) {
+            voiceStatus.textContent = "Wake word requires Chrome or Edge browser.";
+            return;
+        }
+        try {
+            await ensureMicAudioGraph();
+            if (recorderMode === "idle") {
+                resumeWakeListening();
+            } else {
+                voiceStatus.textContent = 'Mandatory "Chotu" wake mode is active. Say "Chotu" to speak.';
+            }
+        } catch (err) {
+            voiceStatus.textContent = "Microphone access failed: " + err.message;
+        }
+    });
 
 
     // PLAY BUTTON FALLBACK
 
     playReplyButton.addEventListener("click", async () => {
-
         try {
-
             await replyAudio.play();
-
             playReplyButton.style.display = "none";
             voiceStatus.textContent = "Chotu is speaking...";
             micCaption.textContent = "CHOTU IS SPEAKING";
-
         } catch (error) {
-
-            voiceStatus.textContent =
-                "Unable to play the response: " + error.message;
-
+            voiceStatus.textContent = "Unable to play the response: " + error.message;
         }
-
     });
 
 
     // MICROPHONE BUTTON
 
     micButton.addEventListener("click", async () => {
+        if (recorderMode === "recording" || recorderMode === "enrolling") {
+            finishActiveCapture(true);
+            return;
+        }
+        if (recorderMode === "processing") return;
 
-        if (isRecording) {
-            mediaRecorder.stop();
+        // Mandatory "Chotu" wake mode: mic click only arms wake listener (never bypasses "Chotu")
+        if (wakeSupported) {
+            try {
+                await ensureMicAudioGraph();
+                if (recorderMode !== "wake_idle") {
+                    resumeWakeListening();
+                } else {
+                    voiceStatus.textContent = 'Mandatory: Say "Chotu" before your command.';
+                }
+            } catch (err) {
+                voiceStatus.textContent = "Microphone access failed: " + err.message;
+            }
             return;
         }
 
+        await startPcmCapture("recording", false);
+    });
+
+
+    // SEND ENROLLMENT AUDIO
+
+    async function sendEnrollmentAudio(wavBlob) {
+        micButton.disabled = true;
+        micButton.textContent = "⏳";
+        micButton.classList.remove("recording");
+        micCaption.textContent = "SAVING VOICE";
+        voiceStatus.textContent = `Saving voice sample ${enrollStep}/2...`;
+
+        const formData = new FormData();
+        formData.append("audio", wavBlob, "enroll.wav");
+        formData.append("reset", enrollStep === 1 ? "1" : "0");
+
         try {
-
-            microphoneStream =
-                await navigator.mediaDevices.getUserMedia({
-                    audio: true
-                });
-
-            audioChunks = [];
-
-            let options = {};
-
-            if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
-                options.mimeType = "audio/webm;codecs=opus";
+            const response = await fetch("/voice/profile/enroll", {
+                method: "POST",
+                body: formData,
+                credentials: "same-origin"
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || "Voice enrollment failed.");
             }
 
-            mediaRecorder = new MediaRecorder(
-                microphoneStream,
-                options
-            );
+            if (enrollStep === 1) {
+                enrollStep = 2;
+                micButton.disabled = false;
+                await startPcmCapture("enrolling");
+                return;
+            }
 
-
-            mediaRecorder.ondataavailable = (event) => {
-
-                if (event.data.size > 0) {
-                    audioChunks.push(event.data);
+            enrollStep = 0;
+            voiceEnrolled = true;
+            voiceStatus.textContent = "Voice Lock active (2/2 saved). Only your voice is authorized.";
+        } catch (err) {
+            enrollStep = 0;
+            voiceStatus.textContent = "Error: " + err.message;
+        } finally {
+            if (enrollStep !== 2) {
+                recorderMode = wakeEnabled ? "wake_idle" : "idle";
+                micButton.disabled = false;
+                micButton.textContent = "🎙";
+                updateVoiceLockUI();
+                if (wakeEnabled && wakeSupported) {
+                    resumeWakeListening(true);
+                } else {
+                    micCaption.textContent = "TAP TO SPEAK";
                 }
-
-            };
-
-
-            mediaRecorder.onstop = async () => {
-
-                const audioBlob = new Blob(
-                    audioChunks,
-                    { type: mediaRecorder.mimeType }
-                );
-
-                microphoneStream.getTracks().forEach(
-                    track => track.stop()
-                );
-
-                microphoneStream = null;
-
-                await sendAudio(audioBlob);
-
-            };
-
-
-            mediaRecorder.start();
-
-            isRecording = true;
-
-            micButton.textContent = "⏹";
-            micButton.classList.add("recording");
-
-            micCaption.textContent = "TAP TO FINISH";
-            voiceStatus.textContent = "Listening...";
-
-        } catch (error) {
-
-            voiceStatus.textContent =
-                "Microphone access failed: " + error.message;
-
-            micCaption.textContent = "TRY AGAIN";
-
+            }
         }
-
-    });
+    }
 
 
     // SEND AUDIO TO FLASK
 
     async function sendAudio(audioBlob) {
-
-        isRecording = false;
-
         micButton.disabled = true;
         micButton.textContent = "⏳";
         micButton.classList.remove("recording");
@@ -1341,12 +1987,7 @@
         voiceStatus.textContent = "Chotu is processing your command...";
 
         const formData = new FormData();
-
-        formData.append(
-            "audio",
-            audioBlob,
-            "recording.webm"
-        );
+        formData.append("audio", audioBlob, "recording.wav");
 
 
         try {
@@ -1387,6 +2028,36 @@
             responseText.textContent =
                 result.response || "Chotu could not generate a response.";
 
+            const details = result.conversation && result.conversation.details;
+            if (details && responseDetails) {
+                const lines = [];
+                if (details.period_label) {
+                    lines.push(`${details.period_label}: ₹${Number(details.current_revenue || 0).toFixed(2)} vs ₹${Number(details.previous_revenue || 0).toFixed(2)}`);
+                }
+                if (Array.isArray(details.best_by_revenue) && details.best_by_revenue.length) {
+                    lines.push("Top products: " + details.best_by_revenue.slice(0, 3).map(p => `${p.name} (₹${p.revenue.toFixed(2)})`).join(", "));
+                }
+                if (Array.isArray(details.running_out_soon) && details.running_out_soon.length) {
+                    lines.push("Restock watch: " + details.running_out_soon.slice(0, 3).map(p => `${p.name} (${p.actual_stock} ${p.unit})`).join(", "));
+                }
+                if (typeof details.gross_revenue === "number") {
+                    const gp = details.gross_profit !== null && details.gross_profit !== undefined ? `₹${details.gross_profit.toFixed(2)}` : "N/A";
+                    const np = details.net_profit !== null && details.net_profit !== undefined ? `₹${details.net_profit.toFixed(2)}` : "N/A";
+                    lines.push(`Gross Revenue: ₹${details.gross_revenue.toFixed(2)} | Gross Profit: ${gp} | Net Profit: ${np}`);
+                }
+                if (Array.isArray(details.anomalies) && details.anomalies.length) {
+                    lines.push(...details.anomalies.slice(0, 2).map(a => `${a.what_changed} (${a.measured_difference})`));
+                }
+                if (lines.length) {
+                    responseDetails.textContent = lines.join(" • ");
+                    responseDetails.style.display = "block";
+                } else {
+                    responseDetails.style.display = "none";
+                }
+            } else if (responseDetails) {
+                responseDetails.style.display = "none";
+            }
+
             responseBox.style.display = "block";
 
 
@@ -1413,7 +2084,7 @@
 
                 const audioBlob = new Blob(
                     [audioBytes],
-                    { type: "audio/wav" }
+                    { type: result.audio_mime || "audio/wav" }
                 );
 
                 replyAudio.src = URL.createObjectURL(audioBlob);
@@ -1449,16 +2120,23 @@
 
         } catch (error) {
 
+            responseBox.style.display = "none";
+            playReplyButton.style.display = "none";
             voiceStatus.textContent = "Error: " + error.message;
             micCaption.textContent = "TRY AGAIN";
 
         } finally {
 
+            recorderMode = wakeEnabled ? "wake_idle" : "idle";
             micButton.disabled = false;
             micButton.textContent = "🎙";
 
             if (replyAudio.paused && !playReplyButton.style.display.includes("inline")) {
-                micCaption.textContent = "TAP TO SPEAK";
+                if (wakeEnabled) {
+                    resumeWakeListening(voiceStatus.textContent.startsWith("Error:"));
+                } else {
+                    micCaption.textContent = "TAP TO SPEAK";
+                }
             }
 
         }

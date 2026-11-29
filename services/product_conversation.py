@@ -1,70 +1,36 @@
 import re
 from decimal import Decimal, InvalidOperation
+
+from services.entity_extractor import (
+    UNIT_ALIASES,
+    normalize,
+    normalize_unit,
+    parse_spoken_number,
+)
 from services.slot_extractor import extract_conversation_slots
-
-UNIT_ALIASES = {
-    "kg": "kg",
-    "kilo": "kg",
-    "kilos": "kg",
-    "किलो": "kg",
-    "किलोग्राम": "kg",
-
-    "g": "g",
-    "gram": "g",
-    "grams": "g",
-    "ग्राम": "g",
-
-    "litre": "litre",
-    "liter": "litre",
-    "लीटर": "litre",
-    "लिटर": "litre",
-
-    "ml": "ml",
-    "मिलीलीटर": "ml",
-
-    "piece": "piece",
-    "pieces": "piece",
-    "पीस": "piece",
-    "नग": "piece",
-
-    "packet": "packet",
-    "packets": "packet",
-    "पैकेट": "packet",
-
-    "box": "box",
-    "बॉक्स": "box",
-    "डिब्बा": "box",
-
-    "bottle": "bottle",
-    "बोतल": "bottle",
-
-    "dozen": "dozen",
-    "दर्जन": "dozen",
-
-    "bag": "bag",
-    "बैग": "bag",
-}
 
 
 def parse_number(text):
-    """Extract one positive or non-negative decimal number."""
+    """Extract one positive or non-negative decimal number (digits or spoken words)."""
     if text is None:
         return None
 
-    match = re.search(r"(?<!\w)\d+(?:\.\d+)?(?!\w)", str(text))
+    norm = normalize(text)
+    match = re.search(r"(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)", norm)
 
-    if not match:
-        return None
+    if match:
+        try:
+            number = Decimal(match.group(1))
+            if number.is_finite():
+                return number
+        except InvalidOperation:
+            pass
 
-    try:
-        number = Decimal(match.group())
-    except InvalidOperation:
-        return None
+    spoken = parse_spoken_number(norm)
+    if spoken is not None and spoken.is_finite():
+        return spoken
 
-    if not number.is_finite():
-        return None
-
-    return number
+    return None
 
 
 def parse_price(text, allow_zero=False):
@@ -82,17 +48,20 @@ def parse_price(text, allow_zero=False):
 
 def parse_unit(text):
     """Resolve a unit mentioned in the reply."""
-    cleaned = str(text).strip().lower()
+    if not text:
+        return None
+    cleaned = normalize(text)
 
-    # Match longer unit names first.
     for alias in sorted(UNIT_ALIASES, key=len, reverse=True):
         if re.search(
-            r"(?<!\w)" + re.escape(alias) + r"(?!\w)",
-            cleaned
+            rf"(?:^|\s){re.escape(alias)}(?=\s|$)",
+            cleaned,
+            flags=re.UNICODE
         ):
             return UNIT_ALIASES[alias]
 
-    return None
+    direct = normalize_unit(cleaned)
+    return direct if direct in set(UNIT_ALIASES.values()) else None
 
 
 def parse_stock(text):
@@ -177,18 +146,59 @@ def process_product_reply(reply, pending):
         }
 
     product = pending["new_product"]
+    awaiting = pending.get("awaiting")
+    updates = {}
 
-    # Extract every field mentioned in the latest reply.
-    updates = extract_conversation_slots(
-        workflow="product_creation",
-        reply=answer,
-        current_state={
-            "new_product": product,
-            "awaiting": pending.get("awaiting")
-        }
-    )
+    # Fast deterministic path for short single-field replies (avoids ~1s Groq round-trip).
+    if len(answer.split()) <= 3:
+        if awaiting == "unit":
+            u = parse_unit(answer)
+            if u:
+                updates["unit"] = u
+        elif awaiting == "cost_price":
+            p = parse_price(answer, allow_zero=True)
+            if p is not None:
+                updates["cost_price"] = str(p)
+        elif awaiting == "selling_price":
+            p = parse_price(answer, allow_zero=False)
+            if p is not None:
+                updates["selling_price"] = str(p)
+        elif awaiting == "stock_quantity":
+            s = parse_stock(answer)
+            if s is not None:
+                updates["stock_quantity"] = str(s)
 
-    # Update only fields explicitly extracted.
+    if not updates:
+        try:
+            updates = extract_conversation_slots(
+                workflow="product_creation",
+                reply=answer,
+                current_state={
+                    "new_product": product,
+                    "awaiting": awaiting
+                }
+            )
+        except Exception:
+            updates = {}
+
+    if not updates:
+        if awaiting == "unit":
+            u = parse_unit(answer)
+            if u:
+                updates["unit"] = u
+        elif awaiting == "cost_price":
+            p = parse_price(answer, allow_zero=True)
+            if p is not None:
+                updates["cost_price"] = str(p)
+        elif awaiting == "selling_price":
+            p = parse_price(answer, allow_zero=False)
+            if p is not None:
+                updates["selling_price"] = str(p)
+        elif awaiting == "stock_quantity":
+            s = parse_stock(answer)
+            if s is not None:
+                updates["stock_quantity"] = str(s)
+
     if "unit" in updates:
         unit = parse_unit(updates["unit"])
 

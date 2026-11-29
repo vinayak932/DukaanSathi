@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DukaanSathi - Smart Reorder &amp; Purchase Orders</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --navy:#101b2d; --mint:#70e0b5; --mint-dark:#36bd91; --bg:#f4f7f8; --text:#172337; --muted:#8390a2; --border:#e8edf0; --shadow:0 8px 30px rgba(20,35,55,.055); }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'DM Sans', sans-serif; background:var(--bg); color:var(--text); }
+        .app { display:flex; min-height:100vh; }
+        .sidebar { width:245px; background:var(--navy); color:#fff; padding:28px 18px; display:flex; flex-direction:column; flex-shrink:0; }
+        .brand { display:flex; align-items:center; gap:11px; padding:0 10px; margin-bottom:44px; }
+        .brand-icon { width:39px; height:39px; border-radius:13px; background:var(--mint); color:var(--navy); display:grid; place-items:center; font-size:21px; font-weight:700; }
+        .brand-name { font-family:'Space Grotesk', sans-serif; font-size:19px; font-weight:700; }
+        .brand-name span { color:var(--mint); }
+        .nav-label { padding:0 12px; margin-bottom:13px; color:#718198; font-size:10px; font-weight:700; letter-spacing:1.5px; }
+        .nav-links { display:flex; flex-direction:column; gap:7px; }
+        .nav-links a { display:flex; align-items:center; gap:12px; padding:12px 13px; border-radius:12px; color:#9eb0c7; text-decoration:none; font-size:13px; font-weight:500; }
+        .nav-links a:hover, .nav-links a.active { background:#1a2940; color:#fff; }
+        .nav-links a.active .nav-icon { color:var(--mint); }
+        .sidebar-bottom { margin-top:auto; padding-top:20px; }
+        .logout { display:block; text-align:center; padding:11px; border-radius:11px; background:#19273e; color:#d2dce8; text-decoration:none; font-size:12px; font-weight:600; }
+        .main { flex:1; padding:34px 36px; min-width:0; }
+        .topbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; gap:12px; flex-wrap:wrap; }
+        .breadcrumb { font-size:11px; color:var(--muted); margin-bottom:6px; }
+        .breadcrumb span { color:var(--mint-dark); font-weight:700; }
+        h1 { font-family:'Space Grotesk', sans-serif; font-size:26px; }
+        .subtitle { color:var(--muted); font-size:13px; margin-top:4px; }
+        .flash { background:#e7f9f1; border:1px solid #bbead6; color:#157957; padding:12px 15px; border-radius:10px; margin-bottom:18px; font-size:12px; font-weight:600; }
+        .summary-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; margin-bottom:22px; }
+        .summary-card { background:#fff; border:1px solid var(--border); border-radius:14px; padding:18px; box-shadow:var(--shadow); }
+        .summary-card p { font-size:11px; color:var(--muted); font-weight:600; }
+        .summary-card h2 { font-family:'Space Grotesk', sans-serif; font-size:24px; margin-top:6px; }
+        .panel { background:#fff; border:1px solid var(--border); border-radius:16px; box-shadow:var(--shadow); padding:24px; margin-bottom:22px; }
+        .panel h2 { font-family:'Space Grotesk', sans-serif; font-size:17px; margin-bottom:4px; }
+        .panel-sub { color:var(--muted); font-size:12px; margin-bottom:16px; }
+        .table-wrap { overflow-x:auto; }
+        table { width:100%; border-collapse:collapse; min-width:680px; }
+        th { background:#f7f9fa; color:#8b97a6; text-transform:uppercase; letter-spacing:.8px; font-size:10px; font-weight:700; padding:12px; text-align:left; }
+        td { padding:12px; border-bottom:1px solid #edf0f2; font-size:12px; vertical-align:middle; }
+        .badge { display:inline-block; padding:4px 9px; border-radius:16px; font-size:10px; font-weight:700; }
+        .badge-low { background:#fdeeee; color:#cf4954; }
+        .badge-draft { background:#eef2f6; color:#4f6275; }
+        .badge-ordered { background:#fff4e2; color:#b87414; }
+        .badge-partial { background:#e8f2ff; color:#2b6cb0; }
+        .badge-received { background:#e7f9f1; color:#157957; }
+        .badge-cancelled { background:#f3f4f6; color:#7d8794; }
+        input[type="number"], input[type="text"], select { padding:8px 10px; border:1px solid #dfe5e9; border-radius:8px; font-family:inherit; font-size:12px; background:#fbfcfd; }
+        .primary-btn { background:var(--navy); color:#fff; border:none; padding:10px 18px; border-radius:9px; font-family:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+        .secondary-btn { background:#e4f8ef; color:#16835f; border:none; padding:8px 12px; border-radius:8px; font-family:inherit; font-size:11px; font-weight:700; cursor:pointer; text-decoration:none; display:inline-block; }
+        .controls-bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:16px; }
+        @media (max-width:980px) { .summary-grid { grid-template-columns:1fr; } .main { padding:22px 16px; } }
+    </style>
+</head>
+<body>
+<div class="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">D</div>
+            <div class="brand-name">Dukaan<span>Sathi</span></div>
+        </div>
+        <div class="nav-label">WORKSPACE</div>
+        <nav class="nav-links">
+            <a href="{{ url_for('dashboard') }}"><span class="nav-icon">⌂</span><span>Dashboard</span></a>
+            <a href="{{ url_for('shop_data.inventory') }}"><span class="nav-icon">▦</span><span>Inventory</span></a>
+            <a href="{{ url_for('purchases.purchase_orders') }}" class="active"><span class="nav-icon">◫</span><span>Purchases</span></a>
+            <a href="{{ url_for('purchases.supplier_list') }}"><span class="nav-icon">◈</span><span>Suppliers</span></a>
+            <a href="{{ url_for('shop_data.sales') }}"><span class="nav-icon">↗</span><span>Sales</span></a>
+            <a href="{{ url_for('shop_data.customers') }}"><span class="nav-icon">♙</span><span>Customers</span></a>
+            <a href="{{ url_for('employees.employee_list') }}"><span class="nav-icon">♧</span><span>Employees</span></a>
+        </nav>
+        <div class="sidebar-bottom">
+            <a href="{{ url_for('auth.logout') }}" class="logout">Sign out</a>
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <div class="breadcrumb">Workspace / <span>Purchases</span></div>
+                <h1>Smart Reorder &amp; Purchase Orders</h1>
+                <p class="subtitle">Low-stock detection, editable purchase drafts, and supplier order tracking.</p>
+            </div>
+            <a href="{{ url_for('purchases.supplier_list') }}" class="secondary-btn">Manage Suppliers</a>
+        </header>
+
+        {% with messages = get_flashed_messages() %}
+            {% for message in messages %}
+                <div class="flash">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <section class="summary-grid">
+            <div class="summary-card">
+                <p>Low-Stock / Reorder Alerts</p>
+                <h2>{{ reorder_plan.low_stock_items|length }}</h2>
+            </div>
+            <div class="summary-card">
+                <p>Total Purchase Orders</p>
+                <h2>{{ orders|length }}</h2>
+            </div>
+            <div class="summary-card">
+                <p>Registered Suppliers</p>
+                <h2>{{ suppliers|length }}</h2>
+            </div>
+        </section>
+
+        <!-- SMART REORDER SUGGESTIONS -->
+        <section class="panel">
+            <h2>Smart Reorder List ({{ reorder_plan.window_days }}-Day Sales Window)</h2>
+            <p class="panel-sub">
+                Actual stock is shown separately from estimated daily demand. Review and edit any quantity before creating a Draft order.
+                Creating an order does not change stock until goods receipt is confirmed.
+            </p>
+            {% if reorder_plan.low_stock_items %}
+            <form method="POST" action="{{ url_for('purchases.create_order') }}">
+                <input type="hidden" name="mode" value="reorder_list">
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                {% if can_manage %}<th>Include</th>{% endif %}
+                                <th>Product</th>
+                                <th>Actual Stock</th>
+                                <th>Est. Daily Demand</th>
+                                <th>Reorder Point</th>
+                                <th>Days Left (Est.)</th>
+                                <th>Order Qty (Editable)</th>
+                                <th>Unit Cost (₹)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in reorder_plan.low_stock_items %}
+                            <tr>
+                                {% if can_manage %}
+                                <td>
+                                    <input type="hidden" name="product_id" value="{{ item.product_id }}">
+                                    <input type="checkbox" name="include_{{ item.product_id }}" value="1" checked>
+                                </td>
+                                {% endif %}
+                                <td>
+                                    <strong>{{ item.name }}</strong><br>
+                                    <span style="color:var(--muted);font-size:11px;">
+                                        Supplier: {{ item.preferred_supplier_name or 'Unassigned' }}
+                                    </span>
+                                </td>
+                                <td><span class="badge badge-low">{{ item.actual_stock }} {{ item.unit }}</span></td>
+                                <td>
+                                    {% if item.demand_reliable and item.estimated_daily_demand is not none %}
+                                        {{ item.estimated_daily_demand }} {{ item.unit }}/day
+                                    {% else %}
+                                        <span style="color:var(--muted);">Insufficient history</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if item.reorder_point is not none %}
+                                        {{ item.reorder_point }} {{ item.unit }}
+                                        <div style="font-size:10px;color:var(--muted);">{{ item.reorder_basis.replace('_', ' ') }}</div>
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if item.days_to_depletion is not none %}
+                                        ~{{ item.days_to_depletion }} d
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if can_manage %}
+                                    <input name="qty_{{ item.product_id }}" type="number" step="0.001" min="0.001" value="{{ item.suggested_quantity if item.suggested_quantity > 0 else '1.000' }}" style="width:95px;">
+                                    {% else %}
+                                    {{ item.suggested_quantity }} {{ item.unit }}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if can_manage %}
+                                    <input name="price_{{ item.product_id }}" type="number" step="0.01" min="0" value="{{ item.unit_cost if item.unit_cost is not none else '0.00' }}" style="width:85px;">
+                                    {% else %}
+                                    ₹{{ item.unit_cost if item.unit_cost is not none else '0.00' }}
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if can_manage %}
+                <div class="controls-bar">
+                    <select name="supplier_id">
+                        <option value="">Select supplier (optional for Draft)</option>
+                        {% for s in suppliers %}
+                        <option value="{{ s.id }}">{{ s.supplier_name }}</option>
+                        {% endfor %}
+                    </select>
+                    <input type="text" name="notes" placeholder="Order notes (optional)" style="min-width:200px;">
+                    <button type="submit" name="submit_action" value="draft" class="primary-btn">Create Draft Purchase Order</button>
+                </div>
+                {% endif %}
+            </form>
+            {% else %}
+            <p class="panel-sub">All tracked products are currently above their reorder points and low-stock thresholds.</p>
+            {% endif %}
+        </section>
+
+        <!-- MANUAL CUSTOM ORDER -->
+        {% if can_manage and products %}
+        <section class="panel">
+            <h2>Create Custom Purchase Order</h2>
+            <p class="panel-sub">Create a Draft order for any inventory product directly.</p>
+            <form method="POST" action="{{ url_for('purchases.create_order') }}">
+                <div class="controls-bar">
+                    <select name="product_id" required>
+                        <option value="">Select product</option>
+                        {% for p in products %}
+                        <option value="{{ p.id }}">{{ p.name }} (Stock: {{ p.stock_quantity }} {{ p.unit }})</option>
+                        {% endfor %}
+                    </select>
+                    <input name="quantity" type="number" step="0.001" min="0.001" placeholder="Quantity" required style="width:110px;">
+                    <input name="purchase_price" type="number" step="0.01" min="0" placeholder="Unit cost ₹ (optional)" style="width:140px;">
+                    <select name="supplier_id">
+                        <option value="">Select supplier (optional)</option>
+                        {% for s in suppliers %}
+                        <option value="{{ s.id }}">{{ s.supplier_name }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" name="submit_action" value="draft" class="primary-btn">Create Draft PO</button>
+                </div>
+            </form>
+        </section>
+        {% endif %}
+
+        <!-- ORDER HISTORY -->
+        <section class="panel">
+            <h2>Purchase Order History</h2>
+            <p class="panel-sub">Click any order to edit draft quantities, share with supplier, or confirm goods receipt.</p>
+            {% if orders %}
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Order #</th>
+                            <th>Supplier</th>
+                            <th>Items</th>
+                            <th>Total (₹)</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for po in orders %}
+                        <tr>
+                            <td><strong>{{ po.order_number }}</strong></td>
+                            <td>{{ po.supplier.supplier_name if po.supplier else 'Unassigned' }}</td>
+                            <td>{{ po.items|length }}</td>
+                            <td>₹{{ "%.2f"|format(po.total_amount|float) }}</td>
+                            <td>
+                                {% set cls = 'badge-draft' %}
+                                {% if po.status == 'Ordered' %}{% set cls = 'badge-ordered' %}
+                                {% elif po.status == 'Partially Received' %}{% set cls = 'badge-partial' %}
+                                {% elif po.status == 'Received' %}{% set cls = 'badge-received' %}
+                                {% elif po.status == 'Cancelled' %}{% set cls = 'badge-cancelled' %}{% endif %}
+                                <span class="badge {{ cls }}">{{ po.status }}</span>
+                            </td>
+                            <td>{{ po.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                            <td><a href="{{ url_for('purchases.order_detail', po_id=po.id) }}" class="secondary-btn">Open</a></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="panel-sub">No purchase orders created yet.</p>
+            {% endif %}
+        </section>
+    </main>
+</div>
+</body>
+</html>

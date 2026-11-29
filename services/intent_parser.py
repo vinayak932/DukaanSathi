@@ -1,10 +1,12 @@
 import re
 
+
 def normalize_text(text):
     if not isinstance(text, str):
         return ""
 
-    return re.sub(r"\s+", " ", text.lower().strip())
+    cleaned = re.sub(r"[^\w\s\u0900-\u097F]", " ", text.lower())
+    return re.sub(r"\s+", " ", cleaned).strip()
 
 
 def detect_intent(text):
@@ -17,8 +19,24 @@ def detect_intent(text):
             "message": "Please say that again."
         }
 
-    # 1. Repayment of existing udhaar.
-    # Keep these patterns before sale patterns.
+    # Only short-circuit pure greetings (no trailing shop commands!)
+    pure_greeting_patterns = [
+        r"^(hello|hi|hey)(\s+(chotu|chhotu|ji))?$",
+        r"^(namaste|namaskar)(\s+(chotu|chhotu|ji))?$",
+        r"^(chotu|chhotu)\s+(hello|hi|hey|namaste|namaskar)$",
+        r"^(नमस्ते|नमस्कार)(\s+(छोटू|जी))?$",
+        r"^छोटू\s+(नमस्ते|नमस्कार)$",
+        r"^(good morning|good afternoon|good evening)(\s+(chotu|chhotu))?$",
+    ]
+
+    if any(re.search(p, text) for p in pure_greeting_patterns):
+        return {
+            "intent": "greeting",
+            "confidence": "high",
+            "message": "Greeting detected."
+        }
+
+    # Fallback hints (not used to bypass Groq for business commands)
     payment_received_patterns = [
         r"udhaar.*(wapas|jama|chuka|bhar)",
         r"(payment|paise|rupaye).*(mile|mili|mila|jama hue)",
@@ -35,7 +53,6 @@ def detect_intent(text):
             "message": "This appears to be a customer repayment."
         }
 
-    # 2. Queries about existing shop records.
     record_query_patterns = [
         r"(aaj|kal).*(kitni|kitna).*(sale|bikri|munafa)",
         r"(kitna|kitni).*(udhaar|baaki)",
@@ -58,7 +75,6 @@ def detect_intent(text):
             "message": "This appears to be a records query."
         }
 
-    # 3. Explicit calculation requests.
     calculation_patterns = [
         r"(kitne ka|kitne ki|kitna hua|kitni hui)",
         r"(total|jod|hisab|calculate)",
@@ -76,7 +92,6 @@ def detect_intent(text):
             "message": "This appears to be a calculation request."
         }
 
-    # 4. Explicit sale instructions.
     sale_patterns = [
         r"(bech diya|bech diye|bech do|bech dena)",
         r"(sale record karo|sale kar do|record kar do)",
@@ -94,22 +109,6 @@ def detect_intent(text):
             "message": "This appears to be a sale instruction."
         }
 
-    # 5. Greetings.
-    greeting_patterns = [
-        r"^(hello|hi|hey)(\s|$)",
-        r"^namaste(\s|$)",
-        r"^namaskar(\s|$)",
-        r"^hello chotu(\s|$)",
-        r"^hi chotu(\s|$)"
-    ]
-
-    if any(re.search(p, text) for p in greeting_patterns):
-        return {
-            "intent": "greeting",
-            "confidence": "high",
-            "message": "Greeting detected."
-        }
-
     return {
         "intent": "unknown",
         "confidence": "low",
@@ -120,58 +119,31 @@ def detect_intent(text):
 def detect_sales_query_type(text):
     text = normalize_text(text)
 
-    # Cash sales
-    if any(word in text for word in [
-        "नकद", "कैश", "cash"
-    ]):
+    if any(word in text for word in ["नकद", "कैश", "cash"]):
         return "cash"
 
-    # UPI sales
-    if any(word in text for word in [
-        "upi", "यूपीआई", "ऑनलाइन पेमेंट"
-    ]):
+    if any(word in text for word in ["upi", "यूपीआई", "ऑनलाइन पेमेंट", "ऑनलाइन"]):
         return "upi"
 
-    # Credit sales
-    if any(word in text for word in [
-        "उधार", "उधारी", "udhaar", "credit"
-    ]):
+    if any(word in text for word in ["उधार", "उधारी", "udhaar", "udhar", "credit"]):
         return "udhaar"
 
     return "total"
 
+
 def detect_inventory_query_type(text):
     text = normalize_text(text)
 
-    # Out of stock
-    if any(word in text for word in [
-        "out of stock",
-        "stock khatam",
-        "खत्म",
-        "खाली"
-    ]):
+    if any(word in text for word in ["out of stock", "stock khatam", "खत्म", "खाली"]):
         return "out_of_stock"
 
-    # Low stock
     if any(word in text for word in [
-        "low stock",
-        "stock kam",
-        "कम बचे",
-        "कम बचा",
-        "कम स्टॉक",
-        "kam bache",
-        "kam bacha"
+        "low stock", "stock kam", "कम बचे", "कम बचा", "कम स्टॉक", "kam bache", "kam bacha"
     ]):
         return "low_stock"
 
-    # Specific product stock
     if any(word in text for word in [
-        "stock",
-        "inventory",
-        "कितना बचा",
-        "कितनी बची",
-        "बचा है",
-        "बची है"
+        "stock", "inventory", "कितना बचा", "कितनी बची", "बचा है", "बची है"
     ]):
         return "specific_stock"
 

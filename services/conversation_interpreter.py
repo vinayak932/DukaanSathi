@@ -1,7 +1,6 @@
 import json
 
 from services.llm_service import get_groq_client, MODEL
-from services.entity_extractor import normalize
 
 
 ALLOWED_ACTIONS = {
@@ -25,7 +24,7 @@ def interpret_conversation_reply(reply, pending):
         return {"action": "unclear", "confidence": "low"}
 
     context = {
-        "action": pending.get("action"),
+        "action": pending.get("action") or pending.get("type"),
         "awaiting": pending.get("awaiting"),
         "customer_name": pending.get("customer_name"),
         "items": pending.get("items", []),
@@ -48,16 +47,18 @@ Classify the reply into exactly one action:
 
 1. cancel:
    The shopkeeper wants to stop or cancel the current pending task.
-   Examples: "order cancel kar de", "ab rehne do",
-   "okay cancel it", "ऑर्डर कैंसिल कर दो".
+   Examples: "order cancel kar de", "ab rehne do", "band karo",
+   "okay cancel it", "ऑर्डर कैंसिल कर दो", "छोड़ दो".
 
 2. approve:
-   The shopkeeper agrees to the specific pending permission question.
-   Use this only when awaiting is customer_creation.
+   The shopkeeper agrees to a pending confirmation or permission question
+   (when awaiting is one of: customer_creation, add_product_consent, confirm_sale, confirm_payment, chotu_customer_clarification).
+   Examples: "haan", "yes", "kar do", "theek hai", "confirm", "हाँ", "जी".
 
 3. reject:
-   The shopkeeper refuses the specific pending permission question.
-   Use this only when awaiting is customer_creation.
+   The shopkeeper refuses a pending confirmation or permission question
+   (when awaiting is one of: customer_creation, add_product_consent, confirm_sale, confirm_payment, chotu_customer_clarification).
+   Examples: "nahi", "mat karo", "no", "नहीं".
 
 4. provide_information:
    The shopkeeper is answering the pending question or providing
@@ -68,14 +69,11 @@ Classify the reply into exactly one action:
 
 IMPORTANT:
 - Interpret meaning, not exact words.
-- Ignore punctuation differences.
-- Do not treat every "haan" as approval unless customer_creation
-  permission is currently being requested.
-- Do not treat every "nahi" as cancellation.
+- Ignore punctuation differences and vocative "Chotu".
+- Use approve/reject only when awaiting a yes/no confirmation or consent step.
+- Do not treat every "nahi" during information entry as cancellation.
 - Do not invent product names, quantities, customers or payment details.
 - Never claim that a transaction has been completed.
-- A new sale command is not a reply; classify it as unclear here.
-  The main NLU handles new sale commands separately.
 
 Return only JSON:
 {{
@@ -83,35 +81,33 @@ Return only JSON:
     "confidence": "low"
 }}
 """
-    client = get_groq_client()
-    completion = client.chat.completions.create(
-        model=MODEL,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": reply}
-        ],
-        response_format={"type": "json_object"},
-        temperature=0.1,
-        max_completion_tokens=150
-    )
-
-    content = completion.choices[0].message.content
-
-    if not content:
-        return {"action": "unclear", "confidence": "low"}
-
     try:
+        client = get_groq_client()
+        completion = client.chat.completions.create(
+            model=MODEL,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": reply}
+            ],
+            response_format={"type": "json_object"},
+            reasoning_effort="low",
+            temperature=0.1,
+            max_completion_tokens=1024
+        )
+
+        content = completion.choices[0].message.content
+
+        if not content:
+            return {"action": "unclear", "confidence": "low"}
+
         result = json.loads(content)
-    except json.JSONDecodeError:
+
+        action = result.get("action")
+        confidence = result.get("confidence")
+
+        if action not in ALLOWED_ACTIONS or confidence not in {"high", "medium", "low"}:
+            return {"action": "unclear", "confidence": "low"}
+
+        return result
+    except Exception:
         return {"action": "unclear", "confidence": "low"}
-
-    action = result.get("action")
-    confidence = result.get("confidence")
-
-    if action not in ALLOWED_ACTIONS:
-        return {"action": "unclear", "confidence": "low"}
-
-    if confidence not in {"high", "medium", "low"}:
-        return {"action": "unclear", "confidence": "low"}
-
-    return result

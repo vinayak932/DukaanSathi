@@ -720,6 +720,16 @@
                 <span>Inventory</span>
             </a>
 
+            <a href="{{ url_for('purchases.purchase_orders') }}">
+                <span class="nav-icon">◫</span>
+                <span>Purchases</span>
+            </a>
+
+            <a href="{{ url_for('purchases.supplier_list') }}">
+                <span class="nav-icon">◈</span>
+                <span>Suppliers</span>
+            </a>
+
             <a href="{{ url_for('shop_data.sales') }}">
                 <span class="nav-icon">↗</span>
                 <span>Sales</span>
@@ -819,6 +829,7 @@
         </section>
 
 
+        {% if current_user.role == 'owner' %}
         <!-- ADD PRODUCT FORM -->
         <section class="panel">
 
@@ -912,6 +923,7 @@
             </form>
 
         </section>
+        {% endif %}
 
 
         <!-- PRODUCT LIST -->
@@ -1020,6 +1032,26 @@
                                             {{ product.stock_quantity }} {{ product.unit }}
                                         </span>
                                     {% endif %}
+
+                                    {% if current_user.role == 'owner' %}
+                                    <form
+                                        class="pack-form"
+                                        style="margin-top:8px; flex-direction:row; min-width:145px;"
+                                        method="POST"
+                                        action="{{ url_for('shop_data.restock_product', product_id=product.id) }}"
+                                    >
+                                        <input
+                                            name="quantity"
+                                            type="number"
+                                            step="0.001"
+                                            min="0.001"
+                                            placeholder="+ {{ product.unit }}"
+                                            style="width:78px;"
+                                            required
+                                        >
+                                        <button type="submit" style="white-space:nowrap;">+ Restock</button>
+                                    </form>
+                                    {% endif %}
                                 </td>
 
 
@@ -1045,6 +1077,7 @@
                                     </div>
 
 
+                                    {% if current_user.role == 'owner' %}
                                     <form
                                         class="pack-form"
                                         method="POST"
@@ -1078,6 +1111,7 @@
                                         <button type="submit">＋ Add Pack</button>
 
                                     </form>
+                                    {% endif %}
 
                                 </td>
 

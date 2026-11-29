@@ -46,6 +46,9 @@ class Product(db.Model):
     low_stock_threshold = db.Column(db.Numeric(12, 3),nullable=True)
     aliases = db.relationship("ProductAlias",backref="product",lazy=True,cascade="all, delete-orphan")
     packs = db.relationship("ProductPack",backref="product",lazy=True,cascade="all, delete-orphan")
+    preferred_supplier_id = db.Column(db.Integer, db.ForeignKey("supplier.id"), nullable=True)
+    lead_time_days = db.Column(db.Integer, nullable=True, default=2)
+    safety_stock = db.Column(db.Numeric(12, 3), nullable=True)
     shop_id = db.Column(db.Integer,db.ForeignKey("shop.id"),nullable=False)
     created_at = db.Column(db.DateTime,default=datetime.utcnow)
 
@@ -119,3 +122,69 @@ class CustomerPayment(db.Model):
     amount = db.Column(db.Numeric(10, 2),nullable=False)
     payment_method = db.Column(db.String(20),nullable=False)
     created_at = db.Column(db.DateTime,default=datetime.utcnow,nullable=False)
+
+
+class Expense(db.Model):
+
+    id = db.Column(db.Integer, primary_key=True)
+    shop_id = db.Column(db.Integer, db.ForeignKey("shop.id"), nullable=False, index=True)
+    category = db.Column(db.String(80), nullable=False)
+    amount = db.Column(db.Numeric(10, 2), nullable=False)
+    description = db.Column(db.String(250), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+class Supplier(db.Model):
+
+    id = db.Column(db.Integer, primary_key=True)
+    shop_id = db.Column(db.Integer, db.ForeignKey("shop.id"), nullable=False, index=True)
+    supplier_name = db.Column(db.String(120), nullable=False)
+    contact_person = db.Column(db.String(100), nullable=True)
+    phone = db.Column(db.String(25), nullable=True)
+    address = db.Column(db.String(250), nullable=True)
+    notes = db.Column(db.String(500), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    products = db.relationship("Product", backref="preferred_supplier", lazy=True)
+
+
+class PurchaseOrder(db.Model):
+
+    id = db.Column(db.Integer, primary_key=True)
+    shop_id = db.Column(db.Integer, db.ForeignKey("shop.id"), nullable=False, index=True)
+    supplier_id = db.Column(db.Integer, db.ForeignKey("supplier.id"), nullable=True, index=True)
+    order_number = db.Column(db.String(40), nullable=False, index=True)
+    status = db.Column(db.String(30), nullable=False, default="Draft")
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    ordered_at = db.Column(db.DateTime, nullable=True)
+    notes = db.Column(db.String(500), nullable=True)
+    total_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+
+    supplier = db.relationship("Supplier", backref="purchase_orders")
+    items = db.relationship("PurchaseOrderItem", backref="purchase_order", lazy=True, cascade="all, delete-orphan")
+    receipts = db.relationship("PurchaseReceipt", backref="purchase_order", lazy=True, cascade="all, delete-orphan")
+
+
+class PurchaseOrderItem(db.Model):
+
+    id = db.Column(db.Integer, primary_key=True)
+    purchase_order_id = db.Column(db.Integer, db.ForeignKey("purchase_order.id"), nullable=False, index=True)
+    product_id = db.Column(db.Integer, db.ForeignKey("product.id"), nullable=False)
+    ordered_quantity = db.Column(db.Numeric(12, 3), nullable=False)
+    received_quantity = db.Column(db.Numeric(12, 3), nullable=False, default=0)
+    purchase_price = db.Column(db.Numeric(10, 2), nullable=False, default=0)
+    total_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+
+    product = db.relationship("Product")
+
+
+class PurchaseReceipt(db.Model):
+
+    id = db.Column(db.Integer, primary_key=True)
+    purchase_order_id = db.Column(db.Integer, db.ForeignKey("purchase_order.id"), nullable=False, index=True)
+    shop_id = db.Column(db.Integer, db.ForeignKey("shop.id"), nullable=False, index=True)
+    received_by_user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    idempotency_key = db.Column(db.String(64), nullable=True, index=True)
+    notes = db.Column(db.String(250), nullable=True)
+    items_summary = db.Column(db.JSON, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)

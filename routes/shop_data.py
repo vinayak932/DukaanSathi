@@ -1,9 +1,11 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
 from flask_login import login_required, current_user
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from database.db import db
 from database.models import Product, ProductPack, Customer, Sale, SaleItem
+from services.analytics_service import get_dashboard_analytics_overview
+from services.permissions import owner_required
 
 shop_data = Blueprint("shop_data", __name__)
 
@@ -28,6 +30,8 @@ def get_decimal(value):
 @login_required
 def inventory():
     if request.method == "POST":
+        if current_user.role != "owner":
+            abort(403)
 
         name = request.form.get("name", "").strip()
         unit = request.form.get("unit", "").strip().lower()
@@ -103,7 +107,7 @@ def inventory():
     "/inventory/<int:product_id>/packs",
     methods=["POST"]
 )
-@login_required
+@owner_required
 def add_product_pack(product_id):
     product = Product.query.filter_by(
         id=product_id,
@@ -141,6 +145,68 @@ def add_product_pack(product_id):
     return redirect(url_for("shop_data.inventory"))
 
 
+@shop_data.route(
+    "/inventory/<int:product_id>/restock",
+    methods=["POST"]
+)
+@owner_required
+def restock_product(product_id):
+    if not current_user.shop_id:
+        abort(403)
+
+    is_json_req = request.is_json
+    raw_qty = (
+        request.get_json(silent=True).get("quantity")
+        if is_json_req and isinstance(request.get_json(silent=True), dict)
+        else request.form.get("quantity", "")
+    )
+
+    try:
+        qty = get_decimal(str(raw_qty).strip())
+        if not qty.is_finite() or qty <= 0:
+            raise ValueError("Restock quantity must be positive.")
+        qty = qty.quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+        if qty <= 0:
+            raise ValueError("Restock quantity must be positive.")
+    except (InvalidOperation, ValueError, TypeError):
+        if is_json_req:
+            return jsonify({"success": False, "error": "Please enter a valid positive restock quantity."}), 400
+        flash("Please enter a valid positive restock quantity.")
+        return redirect(url_for("shop_data.inventory"))
+
+    try:
+        product = (
+            Product.query
+            .filter_by(id=product_id, shop_id=current_user.shop_id)
+            .with_for_update()
+            .first_or_404()
+        )
+        current_stock = Decimal(str(product.stock_quantity or "0"))
+        product.stock_quantity = (current_stock + qty).quantize(
+            Decimal("0.001"), rounding=ROUND_HALF_UP
+        )
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        from werkzeug.exceptions import HTTPException
+        if isinstance(exc, HTTPException):
+            raise
+        if is_json_req:
+            return jsonify({"success": False, "error": "Could not update stock."}), 500
+        flash("Could not update stock. Please try again.")
+        return redirect(url_for("shop_data.inventory"))
+
+    if is_json_req:
+        return jsonify({
+            "success": True,
+            "product_id": product.id,
+            "stock_quantity": str(product.stock_quantity),
+        }), 200
+
+    flash(f"Restocked {product.name} (+{qty} {product.unit}). New stock: {product.stock_quantity} {product.unit}.")
+    return redirect(url_for("shop_data.inventory"))
+
+
 # ---------------- CUSTOMERS ----------------
 
 @shop_data.route("/customers", methods=["GET", "POST"])
@@ -153,6 +219,15 @@ def customers():
 
         if not name:
             flash("Customer name is required.")
+            return redirect(url_for("shop_data.customers"))
+
+        existing_customer = Customer.query.filter(
+            Customer.shop_id == current_user.shop_id,
+            db.func.lower(Customer.name) == name.lower()
+        ).first()
+
+        if existing_customer:
+            flash("This customer already exists.")
             return redirect(url_for("shop_data.customers"))
 
         customer = Customer(
@@ -241,6 +316,9 @@ def record_sale():
 
             if not customer:
                 raise ValueError("Customer not found.")
+
+        if payment_method == "udhaar" and not customer:
+            raise ValueError("Please select or add a customer for udhaar sales.")
 
         quantity_input = request.form.get("quantity", "").strip()
         amount_input = request.form.get("amount", "").strip()
@@ -422,5 +500,14 @@ def sales():
         customers=customers,
         packs=packs
     )
+
+
+@shop_data.route("/api/analytics/overview", methods=["GET"])
+@login_required
+def analytics_overview():
+    if not current_user.shop_id:
+        return jsonify({"success": False, "error": "Shop not linked."}), 400
+    data = get_dashboard_analytics_overview(current_user.shop_id)
+    return jsonify({"success": True, "analytics": data}), 200
 
 

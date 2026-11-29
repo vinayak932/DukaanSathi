@@ -1,7 +1,7 @@
 import json
 from decimal import Decimal, InvalidOperation
-from groq import BadRequestError
 from services.llm_service import get_groq_client, MODEL
+from services.entity_extractor import extract_payment_method, parse_spoken_number
 
 WORKFLOW_FIELDS = {
     "product_creation": {
@@ -17,7 +17,7 @@ WORKFLOW_FIELDS = {
         "amount": "Sale amount, if explicitly mentioned",
         "items": (
             "List of product items. Each item can contain "
-            "product, quantity and unit."
+            "product, quantity, unit and pack_name."
         ),
     },
     "record_payment": {
@@ -41,9 +41,10 @@ def build_slot_schema(workflow):
                     "properties": {
                         "product": {"type": ["string", "null"]},
                         "quantity": {"type": ["string", "null"]},
-                        "unit": {"type": ["string", "null"]}
+                        "unit": {"type": ["string", "null"]},
+                        "pack_name": {"type": ["string", "null"]},
                     },
-                    "required": ["product", "quantity", "unit"],
+                    "required": ["product", "quantity", "unit", "pack_name"],
                     "additionalProperties": False
                 }
             }
@@ -82,7 +83,11 @@ def _validate_number(value, field_name):
     try:
         number = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError):
-        raise ValueError(f"Invalid numeric value for {field_name}.")
+        spoken = parse_spoken_number(str(value))
+        if spoken is not None:
+            number = spoken
+        else:
+            raise ValueError(f"Invalid numeric value for {field_name}.")
 
     if not number.is_finite() or number < 0:
         raise ValueError(f"Invalid numeric value for {field_name}.")
@@ -121,7 +126,7 @@ Allowed fields:
 {json.dumps(allowed_fields, ensure_ascii=False)}
 
 Existing conversation state:
-{json.dumps(current_state or {}, ensure_ascii=False, default=str)}
+{json.dumps(current_state or {{}}, ensure_ascii=False, default=str)}
 
 Latest shopkeeper reply:
 The latest reply is the ONLY source for new updates.
@@ -131,22 +136,16 @@ RULES:
 1. Extract ALL fields explicitly mentioned in the latest reply.
 2. Do not extract only the field Chotu last asked about.
 3. Do not invent or assume missing values.
-4. Do not return an update for a field not mentioned.
-5. Never return null values as updates.
-6. For product_creation, extract buying price, selling price,
-   stock quantity, unit and product name independently.
+4. Do not return an update for a field not mentioned (use null).
+5. "Chotu" / "छोटू" is YOUR assistant name. If the shopkeeper says "Chotu, ..." to address you, do NOT extract "Chotu" as customer. Only extract "Chotu" as customer if clearly referring to a customer (e.g. "Chotu ko").
+6. For product_creation, extract buying price, selling price, stock quantity, unit and product name independently.
 7. For record_sale, extract every product separately.
-8. For record_sale items, each item may contain product,
-   quantity and unit. Include only explicitly mentioned values.
+8. For record_sale items, each item may contain product, quantity, unit and pack_name. Convert spoken Hindi/English number words/fractions to numbers (e.g. "do" -> "2", "aadha" -> "0.5", "dedh" -> "1.5").
 9. Payment method must be cash, upi or udhaar.
-10. Recognise Hindi and Hinglish expressions.
-11. If a value is unclear, omit it.
-12. Do not calculate or infer financial values.
+10. If a value is unclear, use null.
+11. Do not calculate or infer financial values.
 
 Return ONLY valid JSON.
-
-The response MUST contain every allowed field inside "updates".
-For fields not explicitly mentioned in the latest reply, use null.
 
 For record_sale, use exactly this structure:
 {{
@@ -177,7 +176,7 @@ For record_payment, use exactly this structure:
     }}
 }}
 
-Never omit a key. Never invent a value. 
+Never invent a value.
 """
     client = get_groq_client()
     completion = client.chat.completions.create(
@@ -203,15 +202,11 @@ Never omit a key. Never invent a value.
     if not isinstance(updates, dict):
         raise ValueError("Invalid slot extraction response.")
 
-    # Reject fields outside the active workflow.
-    if not set(updates).issubset(allowed_fields):
-        raise ValueError("Extractor returned unsupported fields.")
-
     validated = {}
 
-    for field, value in updates.items():
+    for field in allowed_fields:
+        value = updates.get(field)
 
-        # Missing or uncertain information is not an update.
         if value is None:
             continue
 
@@ -221,58 +216,44 @@ Never omit a key. Never invent a value.
             "stock_quantity",
             "amount",
         }:
-            validated[field] = _validate_number(value, field)
+            try:
+                validated[field] = _validate_number(value, field)
+            except ValueError:
+                continue
 
         elif field == "payment_method":
-            method = str(value).strip().lower()
-
-            aliases = {
-                "cash": "cash",
-                "nagad": "cash",
-                "नकद": "cash",
-                "upi": "upi",
-                "online": "upi",
-                "udhaar": "udhaar",
-                "उधार": "udhaar",
-                "credit": "udhaar",
-            }
-
-            if method not in aliases:
-                raise ValueError("Invalid payment method extracted.")
-
-            validated[field] = aliases[method]
+            method = extract_payment_method(str(value)) or str(value).strip().lower()
+            if method in {"cash", "upi", "udhaar"}:
+                validated[field] = method
 
         elif field == "items":
             if not isinstance(value, list):
-                raise ValueError("Sale items must be a list.")
+                continue
 
             validated_items = []
-
             for item in value:
                 if not isinstance(item, dict):
-                    raise ValueError("Invalid sale item.")
-
-                if not set(item).issubset(
-                        {"product", "quantity", "unit"}
-                ):
-                    raise ValueError("Unsupported sale item field.")
+                    continue
 
                 clean_item = {}
+                product_val = item.get("product") or item.get("product_name")
+                if isinstance(product_val, str) and product_val.strip():
+                    clean_item["product"] = product_val.strip()
 
-                for key, item_value in item.items():
-                    if item_value is None:
-                        continue
+                qty_val = item.get("quantity")
+                if qty_val is not None and not isinstance(qty_val, bool):
+                    try:
+                        clean_item["quantity"] = _validate_number(qty_val, "quantity")
+                    except ValueError:
+                        pass
 
-                    if key == "quantity":
-                        clean_item[key] = _validate_number(
-                            item_value, "quantity"
-                        )
-                    else:
-                        if not isinstance(item_value, str):
-                            raise ValueError(
-                                f"Invalid {key} in sale item."
-                            )
-                        clean_item[key] = item_value.strip()
+                unit_val = item.get("unit")
+                if isinstance(unit_val, str) and unit_val.strip():
+                    clean_item["unit"] = unit_val.strip()
+
+                pack_val = item.get("pack_name")
+                if isinstance(pack_val, str) and pack_val.strip():
+                    clean_item["pack_name"] = pack_val.strip()
 
                 if clean_item:
                     validated_items.append(clean_item)
@@ -281,9 +262,7 @@ Never omit a key. Never invent a value.
                 validated[field] = validated_items
 
         else:
-            if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"Invalid value for {field}.")
-
-            validated[field] = value.strip()
+            if isinstance(value, str) and value.strip():
+                validated[field] = value.strip()
 
     return validated
