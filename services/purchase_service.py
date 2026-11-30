@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from sqlalchemy import func
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import selectinload
 
 from database.db import db
 from database.models import (
@@ -265,7 +265,7 @@ def update_draft_purchase_order(
     try:
         po = (
             PurchaseOrder.query
-            .options(joinedload(PurchaseOrder.items))
+            .options(selectinload(PurchaseOrder.items))
             .filter_by(id=int(po_id), shop_id=shop_id)
             .with_for_update()
             .first()
@@ -368,7 +368,7 @@ def mark_purchase_order_ordered(shop_id, po_id, supplier_id=None):
     try:
         po = (
             PurchaseOrder.query
-            .options(joinedload(PurchaseOrder.items))
+            .options(selectinload(PurchaseOrder.items))
             .filter_by(id=int(po_id), shop_id=shop_id)
             .with_for_update()
             .first()
@@ -444,7 +444,7 @@ def receive_purchase_order_goods(
     try:
         po = (
             PurchaseOrder.query
-            .options(joinedload(PurchaseOrder.items))
+            .options(selectinload(PurchaseOrder.items))
             .filter_by(id=int(po_id), shop_id=shop_id)
             .with_for_update()
             .first()

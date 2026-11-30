@@ -24,7 +24,7 @@ RUN mkdir -p /app/instance/voice_profiles
 
 EXPOSE 5000
 
-# Use Gunicorn WSGI server bound to 0.0.0.0:5000 (1 worker + 4 threads for SQLite safety)
+# Use Gunicorn WSGI server bound to Render PORT (defaulting to 5000 for local Docker)
 ENV FLASK_APP=app.py
 
-CMD ["gunicorn", "--workers", "1", "--threads", "4", "--bind", "0.0.0.0:5000", "--timeout", "120", "--access-logfile", "-", "app:app"]
+CMD ["sh", "-c", "gunicorn --workers 1 --threads 4 --bind 0.0.0.0:${PORT:-5000} --timeout 120 --access-logfile - app:app"]
